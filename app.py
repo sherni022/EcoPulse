@@ -689,8 +689,6 @@ elif page == "Submit Report":
                     "Your report has been stored and is awaiting evidence review."
                 )
 
-                st.rerun()
-
 
 # =====================================================
 # INTELLIGENCE MAP
