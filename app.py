@@ -4,7 +4,9 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 import folium
-
+import streamlit.components.v1 as components
+import io
+import speech_recognition as sr
 from streamlit_folium import st_folium
 
 import database
@@ -647,6 +649,88 @@ elif page == "Submit Report":
         f"{st.session_state['longitude_input']:.6f}"
     )
 
+   
+    # ------------------------------------------
+    # VOICE-TO-ECO REPORT
+    # ------------------------------------------
+
+    st.markdown("### 🎙️ Voice-to-Eco Report")
+
+    st.caption(
+        "Record your environmental complaint in English, Tamil or Telugu."
+    )
+
+    voice_language = st.selectbox(
+        "Choose your language",
+        ["English", "Tamil", "Telugu"],
+        key="voice_language"
+    )
+
+    language_codes = {
+        "English": "en-IN",
+        "Tamil": "ta-IN",
+        "Telugu": "te-IN"
+    }
+
+    audio_value = st.audio_input(
+        "Record your environmental complaint",
+        key="eco_voice_recorder"
+    )
+
+    if st.button("Convert Speech to Text"):
+
+        if audio_value is None:
+            st.warning("Please record your complaint first.")
+
+        else:
+            try:
+                recognizer = sr.Recognizer()
+
+                audio_bytes = audio_value.getvalue()
+
+                with sr.AudioFile(io.BytesIO(audio_bytes)) as source:
+                    audio_data = recognizer.record(source)
+
+                with st.spinner("Converting speech into text..."):
+
+                    transcript = recognizer.recognize_google(
+                        audio_data,
+                        language=language_codes[voice_language]
+                    )
+
+                st.session_state["voice_transcription"] = transcript
+
+                st.success("Speech converted successfully!")
+
+                st.text_area(
+                    "Recognised Speech",
+                    value=transcript,
+                    height=120,
+                    disabled=True
+                )
+
+                st.info(
+                    "Your transcript will be inserted into the "
+                    "existing report description."
+                )
+
+            except sr.UnknownValueError:
+                st.error(
+                    "Speech could not be understood. "
+                    "Please record again."
+                )
+
+            except sr.RequestError as error:
+                st.error(
+                    f"Speech recognition service unavailable: {error}"
+                )
+
+            except Exception as error:
+                st.error(f"Recording error: {error}")
+
+    st.divider()
+
+
     # ------------------------------------------
     # REPORT SUBMISSION FORM
     # ------------------------------------------
@@ -701,13 +785,16 @@ elif page == "Submit Report":
                 type=["jpg", "jpeg", "png"]
             )
 
+       
         description = st.text_area(
             "Describe the environmental issue",
+            value=st.session_state.get("voice_transcription", ""),
             placeholder=(
                 "Describe what you observed, the location "
                 "and any relevant details..."
             )
         )
+
 
         st.caption(
             "Select a location on the map above. "
@@ -760,6 +847,7 @@ elif page == "Submit Report":
                 st.info(
                     "Your report has been stored and is awaiting evidence review."
                 )
+                st.session_state["voice_transcription"] = ""
 
                 st.rerun()
 
@@ -1215,7 +1303,7 @@ elif page == "Incident Tracker":
 
         st.dataframe(
             display_df,
-            use_container_width=True,
+            use_container_width="stretch",
             hide_index=True
         )
 
