@@ -1,4 +1,6 @@
 
+import os
+import html
 import streamlit as st
 import pandas as pd
 import plotly.express as px
@@ -10,133 +12,403 @@ import database
 import intelligence
 
 
+# =====================================================
+# PAGE CONFIGURATION
+# =====================================================
+
 st.set_page_config(
     page_title="EcoPulse Sentinel",
     page_icon="🌱",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
+
+
+# =====================================================
+# CUSTOM DESIGN
+# =====================================================
 
 st.markdown("""
 <style>
+
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap');
+
+html, body, [class*="css"] {
+    font-family: 'DM Sans', sans-serif;
+}
+
 .stApp {
-    background-color: #f4f8f5;
+    background: #F3F7F3;
+    color: #18382D;
 }
+
+[data-testid="stHeader"] {
+    background: #F3F7F3;
+}
+
 [data-testid="stSidebar"] {
-    background-color: #102b25;
+    background: #102B25;
+    border-right: 1px solid #24483C;
 }
+
 [data-testid="stSidebar"] * {
+    color: #F2F7F2;
+}
+
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p {
+    color: #C4D5CB;
+}
+
+h1, h2, h3 {
+    color: #153A2D !important;
+    font-weight: 800 !important;
+}
+
+p, label {
+    color: #466456;
+}
+
+.block-container {
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+    max-width: 1500px;
+}
+
+div[data-testid="stMetric"] {
+    background: #FFFFFF;
+    border: 1px solid #DCE9DF;
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: 0 3px 12px rgba(20, 65, 45, 0.04);
+}
+
+div[data-testid="stMetricLabel"] {
+    color: #648071;
+    font-weight: 600;
+}
+
+div[data-testid="stMetricValue"] {
+    color: #153A2D;
+    font-weight: 800;
+}
+
+div[data-testid="stMetricDelta"] {
+    color: #23865E;
+}
+
+.stButton > button,
+.stFormSubmitButton > button {
+    background: #176B4A;
+    color: white;
+    border: none;
+    border-radius: 10px;
+    padding: 0.55rem 1rem;
+    font-weight: 600;
+}
+
+.stButton > button:hover,
+.stFormSubmitButton > button:hover {
+    background: #23865E;
+    color: white;
+    border: none;
+}
+
+div[data-testid="stDataFrame"] {
+    background: white;
+    border-radius: 12px;
+    border: 1px solid #DCE9DF;
+}
+
+div[data-testid="stForm"] {
+    background: white;
+    padding: 22px;
+    border: 1px solid #DCE9DF;
+    border-radius: 16px;
+}
+
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    border-radius: 15px;
+}
+
+.stSelectbox, .stTextInput, .stTextArea,
+.stNumberInput, .stFileUploader {
+    border-radius: 10px;
+}
+
+.eco-banner {
+    background: linear-gradient(120deg, #102B25, #1B5940);
+    padding: 30px;
+    border-radius: 18px;
+    margin-bottom: 25px;
     color: white;
 }
-div[data-testid="stMetric"] {
-    background: white;
-    padding: 14px;
-    border-radius: 12px;
-    border: 1px solid #e0ebe2;
+
+.eco-banner h1 {
+    color: white !important;
+    font-size: 32px;
+    margin-bottom: 8px;
 }
+
+.eco-banner p {
+    color: #D0E5D7;
+    margin-bottom: 0;
+}
+
+.section-label {
+    color: #39835D;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+}
+
+.incident-card {
+    background: white;
+    border: 1px solid #DCE9DF;
+    border-radius: 15px;
+    padding: 20px;
+    margin-bottom: 15px;
+}
+
+.incident-card h3 {
+    margin-top: 0;
+}
+
+.small-muted {
+    color: #789084;
+    font-size: 13px;
+}
+
+div[data-testid="stAlert"] {
+    border-radius: 12px;
+}
+
+footer {
+    visibility: hidden;
+}
+
 </style>
 """, unsafe_allow_html=True)
 
 
+# =====================================================
+# DATABASE AND INTELLIGENCE
+# =====================================================
+
 database.init_db()
 
 reports = database.get_reports()
+
 df = pd.DataFrame(reports)
+
 analysed = intelligence.analyse(reports)
 
 
-with st.sidebar:
-    st.title("🌱 EcoPulse")
-    st.caption("Environmental Intelligence")
+# =====================================================
+# HELPER FUNCTIONS
+# =====================================================
 
-    page = st.radio(
-        "Navigation",
-        [
-            "Overview",
-            "Submit Report",
-            "Environmental Map",
-            "Incident Tracker"
-        ]
+def priority_label(score):
+
+    if score >= 75:
+        return "Critical"
+
+    elif score >= 50:
+        return "High"
+
+    elif score >= 30:
+        return "Moderate"
+
+    return "Low"
+
+
+def severity_colour(severity):
+
+    colours = {
+        "Low": "#39A66B",
+        "Medium": "#D9B34A",
+        "High": "#E78B3D",
+        "Critical": "#D84D4D"
+    }
+
+    return colours.get(severity, "#80958A")
+
+
+def safe_text(value):
+
+    if pd.isna(value):
+        return "Not available"
+
+    return html.escape(str(value))
+
+
+# =====================================================
+# SIDEBAR NAVIGATION
+# =====================================================
+
+with st.sidebar:
+
+    st.markdown(
+        """
+        <div style="padding:20px 5px 15px;">
+            <div style="font-size:38px;">🌱</div>
+            <h1 style="color:white!important;font-size:28px;">
+                EcoPulse
+            </h1>
+            <p style="color:#A9C5B5;">
+                Environmental Intelligence
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True
     )
 
     st.divider()
-    st.caption("Hackathon prototype")
+
+    page = st.radio(
+        "NAVIGATION",
+        [
+            "Command Centre",
+            "Submit Report",
+            "Intelligence Map",
+            "Incident Intelligence",
+            "Incident Tracker"
+        ],
+        label_visibility="visible"
+    )
+
+    st.divider()
+
+    st.markdown(
+        """
+        <div style="padding:10px 5px;">
+            <p style="color:#B7CCBF;font-size:13px;">
+                ENVIRONMENTAL MONITORING
+            </p>
+            <p style="color:#8FA99A;font-size:12px;">
+                EcoPulse Sentinel<br>
+                Hackathon Prototype
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
 
 
-st.title("EcoPulse Sentinel")
+# =====================================================
+# MAIN HEADER
+# =====================================================
 
-st.caption(
-    "Detect patterns. Identify monitoring gaps. "
-    "Prioritise environmental action."
+st.markdown(
+    """
+    <div class="eco-banner">
+        <div class="section-label" style="color:#9CD5B2;">
+            COMMUNITY POWERED ENVIRONMENTAL INTELLIGENCE
+        </div>
+        <h1>EcoPulse Sentinel</h1>
+        <p>
+            Detect environmental patterns. Identify monitoring gaps.
+            Prioritise action through community intelligence.
+        </p>
+    </div>
+    """,
+    unsafe_allow_html=True
 )
 
 
-# ---------------- OVERVIEW ----------------
+# =====================================================
 
-if page == "Overview":
+# =====================================================
+# COMMAND CENTRE
+# =====================================================
+
+if page == "Command Centre":
+
+    st.markdown(
+        '<p class="section-label">LIVE OVERVIEW</p>',
+        unsafe_allow_html=True
+    )
+
+    st.subheader("Environmental Command Centre")
 
     total = len(df)
 
-    hotspots = (
+    hotspot_count = (
         int(analysed.loc[
-            analysed["cluster"] >= 0, "cluster"
+            analysed["hotspot"], "cluster"
         ].nunique())
         if total else 0
     )
 
-    silent_zones = len(
+    silent_count = len(
         intelligence.detect_silent_zones(reports)
     )
 
-    open_incidents = (
+    open_count = (
         int((df["status"] != "Resolved").sum())
         if total else 0
     )
 
+    critical_count = (
+        int((df["severity"] == "Critical").sum())
+        if total else 0
+    )
+
+    # KPI CARDS
+
     c1, c2, c3, c4 = st.columns(4)
 
     c1.metric("Total Reports", total)
-    c2.metric("Potential Hotspots", hotspots)
-    c3.metric("Monitoring Gaps", silent_zones)
-    c4.metric("Open Incidents", open_incidents)
+    c2.metric("Hotspots", hotspot_count)
+    c3.metric("Reporting Gaps", silent_count)
+    c4.metric("Open Incidents", open_count)
 
-    left, right = st.columns(2)
+    st.write("")
+
+    # CHARTS
+
+    left, right = st.columns([1.15, 0.85])
 
     with left:
-        st.subheader("Recent Reports")
 
-        if total:
-            st.dataframe(
-                df[
-                    [
-                        "id",
-                        "created_at",
-                        "category",
-                        "severity",
-                        "status"
-                    ]
-                ].head(8),
-                use_container_width=True,
-                hide_index=True
-            )
-        else:
-            st.info("No reports available.")
-
-    with right:
         st.subheader("Reports by Category")
 
         if total:
-            counts = (
+
+            category_counts = (
                 df["category"]
                 .value_counts()
                 .rename_axis("Category")
                 .reset_index(name="Reports")
             )
 
-            chart = px.pie(
-                counts,
-                names="Category",
-                values="Reports",
-                hole=0.5
+            chart = px.bar(
+                category_counts,
+                x="Category",
+                y="Reports",
+                color="Reports",
+                color_continuous_scale=[
+                    "#C6E4D1",
+                    "#55A978",
+                    "#176B4A"
+                ],
+                text="Reports"
+            )
+
+            chart.update_layout(
+                template="plotly_white",
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                font_color="#18382D",
+                coloraxis_showscale=False,
+                margin=dict(l=10, r=10, t=20, b=10),
+                xaxis_title="Environmental Category",
+                yaxis_title="Number of Reports"
+            )
+
+            chart.update_traces(
+                textposition="outside",
+                marker_line_width=0
             )
 
             st.plotly_chart(
@@ -144,27 +416,118 @@ if page == "Overview":
                 use_container_width=True
             )
 
-    st.subheader("Environmental Intelligence Cards")
+        else:
+
+            st.info("No environmental reports available yet.")
+
+    with right:
+
+        st.subheader("Severity Mix")
+
+        if total:
+
+            severity_counts = (
+                df["severity"]
+                .value_counts()
+                .rename_axis("Severity")
+                .reset_index(name="Reports")
+            )
+
+            pie = px.pie(
+                severity_counts,
+                names="Severity",
+                values="Reports",
+                hole=0.65,
+                color="Severity",
+                color_discrete_map={
+                    "Low": "#39A66B",
+                    "Medium": "#D9B34A",
+                    "High": "#E78B3D",
+                    "Critical": "#D84D4D"
+                }
+            )
+
+            pie.update_layout(
+                template="plotly_white",
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                font_color="#18382D",
+                margin=dict(l=5, r=5, t=15, b=5),
+                legend_title_text=""
+            )
+
+            st.plotly_chart(
+                pie,
+                use_container_width=True
+            )
+
+        else:
+
+            st.info("No severity data available.")
+
+    st.divider()
+
+    # RECENT REPORTS
+
+    st.subheader("Recent Environmental Reports")
 
     if total:
+
+        recent = df[
+            [
+                "id",
+                "created_at",
+                "category",
+                "severity",
+                "status"
+            ]
+        ].head(8).copy()
+
+        recent.columns = [
+            "Report ID",
+            "Submitted",
+            "Category",
+            "Severity",
+            "Status"
+        ]
+
+        st.dataframe(
+            recent,
+            use_container_width=True,
+            hide_index=True
+        )
+
+    else:
+
+        st.info("No reports submitted yet.")
+
+    st.divider()
+
+    # TOP PRIORITY INCIDENTS
+
+    st.subheader("Priority Intelligence")
+
+    if total:
+
         top_reports = analysed.sort_values(
-            "priority", ascending=False
-        ).head(5)
+            "priority",
+            ascending=False
+        ).head(3)
 
         for _, report in top_reports.iterrows():
 
             with st.container(border=True):
 
                 st.markdown(
-                    f"### Incident #{report['id']} "
-                    f"· {report['category']}"
+                    f"### Incident #{int(report['id'])} "
+                    f"· {safe_text(report['category'])}"
                 )
 
                 a, b, c = st.columns(3)
 
                 a.metric(
-                    "Priority Score",
-                    f"{report['priority']}/100"
+                    "Priority",
+                    f"{report['priority']:.1f}/100"
                 )
 
                 b.metric(
@@ -178,31 +541,52 @@ if page == "Overview":
                 )
 
                 st.write(
-                    f"**Signal:** {report['hotspot']}"
+                    f"**Severity:** {report['severity']}"
                 )
 
                 st.write(
-                    f"**Evidence:** "
-                    f"{report['verification_status']}"
+                    f"**Evidence:** {report['verification_status']}"
                 )
 
                 st.write(
-                    f"**Status:** {report['status']}"
+                    f"**Current Status:** {report['status']}"
                 )
+
+    else:
+
+        st.info(
+            "Priority intelligence will appear when reports are submitted."
+        )
 
     st.caption(
-        "Scores are prototype indicators, not verified "
-        "environmental measurements."
+        "Priority and confidence values are prototype indicators, "
+        "not verified environmental measurements."
     )
 
 
-# ---------------- SUBMIT REPORT ----------------
+
+# =====================================================
+# SUBMIT ENVIRONMENTAL REPORT
+# =====================================================
 
 elif page == "Submit Report":
 
-    st.subheader("Submit Environmental Report")
+    st.markdown(
+        '<p class="section-label">COMMUNITY CONTRIBUTION</p>',
+        unsafe_allow_html=True
+    )
 
-    with st.form("report_form", clear_on_submit=True):
+    st.subheader("Submit an Environmental Report")
+
+    st.write(
+        "Help identify environmental issues by submitting "
+        "an observation with its location and supporting evidence."
+    )
+
+    with st.form(
+        "report_form",
+        clear_on_submit=True
+    ):
 
         col1, col2 = st.columns(2)
 
@@ -222,7 +606,12 @@ elif page == "Submit Report":
 
             severity = st.selectbox(
                 "Severity",
-                ["Low", "Medium", "High", "Critical"]
+                [
+                    "Low",
+                    "Medium",
+                    "High",
+                    "Critical"
+                ]
             )
 
             latitude = st.number_input(
@@ -240,16 +629,22 @@ elif page == "Submit Report":
             )
 
             photo = st.file_uploader(
-                "Upload Evidence Photo",
+                "Upload Evidence Photograph",
                 type=["jpg", "jpeg", "png"]
             )
 
         description = st.text_area(
-            "Describe the environmental issue"
+            "Describe the environmental issue",
+            placeholder="Describe what you observed, the location and any relevant details..."
+        )
+
+        st.caption(
+            "Please provide accurate coordinates. "
+            "Uploaded photographs are used as supporting evidence."
         )
 
         submit = st.form_submit_button(
-            "Submit Report",
+            "Submit Environmental Report",
             type="primary",
             use_container_width=True
         )
@@ -257,13 +652,15 @@ elif page == "Submit Report":
         if submit:
 
             if not description.strip():
-                st.error("Please enter a description.")
+
+                st.error("Please enter a report description.")
 
             elif not (
-                -90 <= latitude <= 90 and
-                -180 <= longitude <= 180
+                -90 <= latitude <= 90
+                and -180 <= longitude <= 180
             ):
-                st.error("Enter valid coordinates.")
+
+                st.error("Please enter valid geographic coordinates.")
 
             else:
 
@@ -278,148 +675,396 @@ elif page == "Submit Report":
                 )
 
                 st.success(
-                    f"Report #{result['report_id']} submitted!"
+                    f"Environmental Report #{result['report_id']} submitted successfully!"
                 )
 
                 if result["duplicate_of"]:
+
                     st.warning(
-                        "Exact duplicate image detected. "
+                        "Duplicate image detected. "
                         f"It matches report #{result['duplicate_of']}."
                     )
+
+                st.info(
+                    "Your report has been stored and is awaiting evidence review."
+                )
 
                 st.rerun()
 
 
-# ---------------- ENVIRONMENTAL MAP ----------------
+# =====================================================
+# INTELLIGENCE MAP
+# =====================================================
 
-elif page == "Environmental Map":
+elif page == "Intelligence Map":
 
-    st.subheader("Environmental Monitoring Map")
+    st.markdown(
+        '<p class="section-label">GEOSPATIAL INTELLIGENCE</p>',
+        unsafe_allow_html=True
+    )
 
-    layer = st.radio(
-        "Select Map Layer",
+    st.subheader("Environmental Intelligence Map")
+
+    st.caption(
+        "Explore environmental observations, geographic clusters "
+        "and areas with limited reporting activity."
+    )
+
+    layers = st.multiselect(
+        "Map Layers",
         [
-            "Reports and Hotspots",
-            "Silent Zone Detection"
+            "Environmental Reports",
+            "Potential Hotspots",
+            "Silent Zones"
         ],
-        horizontal=True
+        default=[
+            "Environmental Reports",
+            "Potential Hotspots",
+            "Silent Zones"
+        ]
     )
 
     if df.empty:
 
-        st.info("No reports available.")
+        st.info("Submit environmental reports to populate the map.")
 
     else:
 
-        center = [
-            float(df["latitude"].mean()),
-            float(df["longitude"].mean())
-        ]
-
-        m = folium.Map(
-            location=center,
-            zoom_start=11
+        valid_df = df.dropna(
+            subset=["latitude", "longitude"]
         )
 
-        if layer == "Reports and Hotspots":
+        if valid_df.empty:
 
-            colors = {
-                "Low": "green",
-                "Medium": "blue",
-                "High": "orange",
-                "Critical": "red"
-            }
-
-            for _, report in analysed.iterrows():
-
-                folium.CircleMarker(
-                    location=[
-                        report["latitude"],
-                        report["longitude"]
-                    ],
-                    radius=8,
-                    color=colors.get(
-                        report["severity"], "gray"
-                    ),
-                    fill=True,
-                    fill_opacity=0.8,
-                    popup=(
-                        f"Report #{report['id']}<br>"
-                        f"{report['category']}<br>"
-                        f"{report['hotspot']}<br>"
-                        f"Priority: {report['priority']}/100"
-                    )
-                ).add_to(m)
-
+            st.warning("No valid geographic coordinates are available.")
         else:
-
-            min_lat = float(df["latitude"].min() - 0.05)
-            max_lat = float(df["latitude"].max() + 0.05)
-            min_lon = float(df["longitude"].min() - 0.05)
-            max_lon = float(df["longitude"].max() + 0.05)
-
-            gaps = intelligence.detect_silent_zones(
-                reports,
-                bounds=(
-                    min_lat,
-                    max_lat,
-                    min_lon,
-                    max_lon
-                )
+            m = folium.Map(
+                location=[
+                    float(valid_df["latitude"].mean()),
+                    float(valid_df["longitude"].mean())
+                ],
+                zoom_start=12,
+                tiles="OpenStreetMap"
             )
 
-            for cell in gaps:
+            # ENVIRONMENTAL REPORTS
 
-                folium.Rectangle(
-                    bounds=[
-                        [cell["south"], cell["west"]],
-                        [cell["north"], cell["east"]]
-                    ],
-                    color="orange",
-                    fill=True,
-                    fill_opacity=0.2,
-                    popup=(
-                        f"Monitoring gap: "
-                        f"{cell['report_count']} reports"
+            if "Environmental Reports" in layers:
+
+                for _, report in analysed.iterrows():
+
+                    if pd.isna(report["latitude"]) or pd.isna(report["longitude"]):
+                        continue
+
+                    colour = severity_colour(report["severity"])
+
+                    popup = folium.Popup(
+                        f"""
+                        <b>Incident #{int(report['id'])}</b><br>
+                        Category: {html.escape(str(report['category']))}<br>
+                        Severity: {html.escape(str(report['severity']))}<br>
+                        Priority: {report['priority']:.1f}/100<br>
+                        Status: {html.escape(str(report['status']))}
+                        """,
+                        max_width=280
                     )
-                ).add_to(m)
+
+                    folium.CircleMarker(
+                        location=[
+                            float(report["latitude"]),
+                            float(report["longitude"])
+                        ],
+                        radius=8,
+                        color=colour,
+                        fill=True,
+                        fill_color=colour,
+                        fill_opacity=0.85,
+                        popup=popup,
+                        tooltip=f"Incident #{int(report['id'])}"
+                    ).add_to(m)
+
+            # HOTSPOTS
+
+            if "Potential Hotspots" in layers:
+
+                clustered = analysed[
+                    analysed["cluster"] >= 0
+                ]
+
+                if not clustered.empty:
+
+                    for cluster_id, group in clustered.groupby("cluster"):
+
+                        center_lat = float(group["latitude"].mean())
+                        center_lon = float(group["longitude"].mean())
+
+                        folium.Circle(
+                            location=[
+                                center_lat,
+                                center_lon
+                            ],
+                            radius=450,
+                            color="#E78B3D",
+                            fill=True,
+                            fill_color="#E78B3D",
+                            fill_opacity=0.15,
+                            tooltip=(
+                                f"Potential Hotspot | "
+                                f"{len(group)} related reports"
+                            )
+                        ).add_to(m)
+
+            # SILENT ZONES
+
+            if "Silent Zones" in layers:
+
+                min_lat = float(valid_df["latitude"].min() - 0.04)
+                max_lat = float(valid_df["latitude"].max() + 0.04)
+                min_lon = float(valid_df["longitude"].min() - 0.04)
+                max_lon = float(valid_df["longitude"].max() + 0.04)
+
+                gaps = intelligence.detect_silent_zones(
+                    reports,
+                    bounds=(
+                        min_lat,
+                        max_lat,
+                        min_lon,
+                        max_lon
+                    )
+                )
+
+                for _, cell in gaps.iterrows():
+
+                    folium.Rectangle(
+                        bounds=[
+                            [cell["south"], cell["west"]],
+                            [cell["north"], cell["east"]]
+                        ],
+                        color="#D9B34A",
+                        fill=True,
+                        fill_color="#D9B34A",
+                        fill_opacity=0.12,
+                        tooltip=(
+                            f"Monitoring gap: "
+                            f"{cell['report_count']} reports"
+                        )
+                    ).add_to(m)
+
+            st_folium(
+                m,
+                use_container_width=True,
+                height=580
+            )
+
+            st.markdown("### Map Legend")
+
+            l1, l2, l3, l4 = st.columns(4)
+
+            l1.markdown("🟢 Low severity")
+            l2.markdown("🟡 Medium severity")
+            l3.markdown("🟠 High severity")
+            l4.markdown("🔴 Critical severity")
 
             st.warning(
-                "Highlighted areas have low reporting activity. "
-                "This does not mean they are environmentally clean "
-                "or polluted."
+                "Important: Areas with zero or limited reports "
+                "indicate potential monitoring gaps. They are not "
+                "proof of environmental cleanliness or pollution."
             )
 
-        st_folium(
-            m,
-            use_container_width=True,
-            height=520
-        )
 
+# =====================================================
+# INCIDENT INTELLIGENCE
+# =====================================================
 
-# ---------------- INCIDENT TRACKER ----------------
+elif page == "Incident Intelligence":
 
-elif page == "Incident Tracker":
+    st.markdown(
+        '<p class="section-label">INCIDENT ANALYSIS</p>',
+        unsafe_allow_html=True
+    )
 
-    st.subheader("Incident Lifecycle Tracker")
+    st.subheader("Environmental Incident Intelligence")
+
+    st.caption(
+        "Prioritised environmental observations with geographic "
+        "corroboration and evidence review indicators."
+    )
 
     if df.empty:
 
-        st.info("No reports available.")
+        st.info("No incidents available.")
 
     else:
 
+        sort_option = st.selectbox(
+            "Sort incidents by",
+            [
+                "Highest Priority",
+                "Most Recent",
+                "Highest Severity"
+            ]
+        )
+
+        cards_df = analysed.copy()
+
+        if sort_option == "Highest Priority":
+
+            cards_df = cards_df.sort_values(
+                "priority",
+                ascending=False
+            )
+
+        elif sort_option == "Most Recent":
+
+            cards_df = cards_df.sort_values(
+                "created_at",
+                ascending=False
+            )
+
+        else:
+
+            severity_order = {
+                "Low": 1,
+                "Medium": 2,
+                "High": 3,
+                "Critical": 4
+            }
+
+            cards_df["_severity_order"] = (
+                cards_df["severity"].map(severity_order)
+            )
+
+            cards_df = cards_df.sort_values(
+                "_severity_order",
+                ascending=False
+            )
+
+        for _, report in cards_df.iterrows():
+
+            with st.container(border=True):
+
+                col1, col2 = st.columns([3, 1])
+
+                with col1:
+
+                    st.markdown(
+                        f"### Incident #{int(report['id'])} "
+                        f"· {safe_text(report['category'])}"
+                    )
+
+                    st.write(
+                        safe_text(report["description"])
+                    )
+
+                    st.caption(
+                        f"Submitted: {report['created_at']}"
+                    )
+
+                    st.write(
+                        f"**Severity:** {report['severity']}"
+                    )
+
+                    st.write(
+                        f"**Status:** {report['status']}"
+                    )
+
+                    st.write(
+                        f"**Evidence Review:** {report['verification_status']}"
+                    )
+
+                    if report["hotspot"]:
+
+                        st.success(
+                            f"Potential hotspot · "
+                            f"{report['related_count']} related reports"
+                        )
+
+                    else:
+
+                        st.info("No geographic cluster detected.")
+
+                with col2:
+
+                    st.metric(
+                        "Priority",
+                        f"{report['priority']:.1f}/100"
+                    )
+
+                    st.metric(
+                        "Confidence",
+                        f"{report['confidence']}/100"
+                    )
+
+                    st.caption(
+                        priority_label(report["priority"])
+                    )
+
+                image_path = report.get("image_path")
+
+                if (
+                    isinstance(image_path, str)
+                    and image_path
+                    and os.path.exists(image_path)
+                ):
+
+                    st.image(
+                        image_path,
+                        caption="Submitted evidence",
+                        width=280
+                    )
+
+    st.caption(
+        "Priority is a heuristic prototype score. Confidence is a "
+        "corroboration indicator based on geographically related reports. "
+        "Neither represents verified environmental measurements."
+    )
+
+
+# =====================================================
+# INCIDENT TRACKER
+# =====================================================
+
+elif page == "Incident Tracker":
+
+    st.markdown(
+        '<p class="section-label">INCIDENT MANAGEMENT</p>',
+        unsafe_allow_html=True
+    )
+
+    st.subheader("Environmental Incident Lifecycle")
+
+    st.caption(
+        "Monitor report progress and manage evidence verification."
+    )
+
+    if df.empty:
+
+        st.info("No incidents available.")
+
+    else:
+
+        display_df = df[
+            [
+                "id",
+                "created_at",
+                "category",
+                "severity",
+                "verification_status",
+                "status"
+            ]
+        ].copy()
+
+        display_df.columns = [
+            "Report ID",
+            "Submitted",
+            "Category",
+            "Severity",
+            "Evidence Review",
+            "Current Status"
+        ]
+
         st.dataframe(
-            df[
-                [
-                    "id",
-                    "created_at",
-                    "category",
-                    "severity",
-                    "verification_status",
-                    "status"
-                ]
-            ],
+            display_df,
             use_container_width=True,
             hide_index=True
         )
@@ -427,7 +1072,7 @@ elif page == "Incident Tracker":
         st.divider()
 
         report_id = st.selectbox(
-            "Select Report ID",
+            "Select Incident",
             df["id"].astype(int).tolist()
         )
 
@@ -435,19 +1080,35 @@ elif page == "Incident Tracker":
             df["id"] == report_id
         ].iloc[0]
 
+        st.markdown(
+            f"### Incident #{report_id} · {selected['category']}"
+        )
+
         col1, col2 = st.columns(2)
 
         with col1:
 
-            new_status = st.selectbox(
-                "Incident Status",
-                database.STATUSES,
-                index=database.STATUSES.index(
-                    selected["status"]
-                )
+            st.markdown("#### Update Incident Status")
+
+            current_status = selected["status"]
+
+            status_index = (
+                database.STATUSES.index(current_status)
+                if current_status in database.STATUSES
+                else 0
             )
 
-            if st.button("Update Incident Status"):
+            new_status = st.selectbox(
+                "Lifecycle Stage",
+                database.STATUSES,
+                index=status_index,
+                key="status_select"
+            )
+
+            if st.button(
+                "Save Incident Status",
+                use_container_width=True
+            ):
 
                 database.update_status(
                     report_id,
@@ -455,31 +1116,86 @@ elif page == "Incident Tracker":
                 )
 
                 st.success("Incident status updated.")
+
                 st.rerun()
 
         with col2:
 
-            new_verification = st.selectbox(
-                "Evidence Review",
-                database.VERIFICATION_STATUSES,
-                index=database.VERIFICATION_STATUSES.index(
-                    selected["verification_status"]
+            st.markdown("#### Update Evidence Review")
+
+            current_verification = selected["verification_status"]
+
+            verification_index = (
+                database.VERIFICATION_STATUSES.index(
+                    current_verification
                 )
+                if current_verification in database.VERIFICATION_STATUSES
+                else 0
             )
 
-            if st.button("Update Evidence Review"):
+            new_verification = st.selectbox(
+                "Evidence Review Stage",
+                database.VERIFICATION_STATUSES,
+                index=verification_index,
+                key="verification_select"
+            )
+
+            if st.button(
+                "Save Evidence Review",
+                use_container_width=True
+            ):
 
                 database.update_verification(
                     report_id,
                     new_verification
                 )
 
-                st.success("Evidence status updated.")
+                st.success("Evidence review updated.")
+
                 st.rerun()
 
+        st.divider()
+
+        st.markdown("#### Incident Lifecycle")
+
+        for status in database.STATUSES:
+
+            if status == selected["status"]:
+
+                st.success(
+                    f"● {status} — Current Stage"
+                )
+
+            else:
+
+                st.write(f"○ {status}")
+
+        st.warning(
+            "Updating a lifecycle stage does not independently "
+            "confirm that an environmental issue has been resolved."
+        )
+
+
+# =====================================================
+# FOOTER
+# =====================================================
 
 st.divider()
 
-st.caption(
-    "EcoPulse Sentinel | Environmental Intelligence Prototype"
+st.markdown(
+    """
+    <div style="text-align:center;padding:15px;">
+        <p style="color:#47735B;font-weight:700;">
+            🌱 EcoPulse Sentinel
+        </p>
+        <p style="color:#82998B;font-size:12px;">
+            Community-powered Environmental Intelligence Platform
+            · Hackathon Prototype
+        </p>
+        <p style="color:#82998B;font-size:11px;">
+            Demonstration indicators are not verified environmental findings.
+        </p>
+    </div>
+    """,
+    unsafe_allow_html=True
 )
