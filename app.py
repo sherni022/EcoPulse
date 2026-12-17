@@ -1,4 +1,3 @@
-
 import os
 import html
 import streamlit as st
@@ -317,8 +316,6 @@ st.markdown(
 
 
 # =====================================================
-
-# =====================================================
 # COMMAND CENTRE
 # =====================================================
 
@@ -360,7 +357,7 @@ if page == "Command Centre":
 
     c1.metric("Total Reports", total)
     c2.metric("Hotspots", hotspot_count)
-    c3.metric("Reporting Gaps", silent_count)
+    c3.metric("Potential Monitoring Gaps", silent_count)
     c4.metric("Open Incidents", open_count)
 
     st.write("")
@@ -562,8 +559,7 @@ if page == "Command Centre":
         "Priority and confidence values are prototype indicators, "
         "not verified environmental measurements."
     )
-
-
+    # =====================================================
 
 # =====================================================
 # SUBMIT ENVIRONMENTAL REPORT
@@ -582,6 +578,78 @@ elif page == "Submit Report":
         "Help identify environmental issues by submitting "
         "an observation with its location and supporting evidence."
     )
+
+    # ------------------------------------------
+    # LOCATION PICKER
+    # ------------------------------------------
+
+    st.markdown("### Select Report Location")
+
+    # Initialise location values
+
+    if "latitude_input" not in st.session_state:
+        st.session_state["latitude_input"] = 17.3850
+
+    if "longitude_input" not in st.session_state:
+        st.session_state["longitude_input"] = 78.4867
+
+    # Create map
+
+    location_map = folium.Map(
+        location=[
+            st.session_state["latitude_input"],
+            st.session_state["longitude_input"]
+        ],
+        zoom_start=12,
+        tiles="OpenStreetMap"
+    )
+
+    # Show selected location marker
+
+    folium.Marker(
+        location=[
+            st.session_state["latitude_input"],
+            st.session_state["longitude_input"]
+        ],
+        tooltip="Selected report location",
+        icon=folium.Icon(color="green")
+    ).add_to(location_map)
+
+    st.info(
+        "Click on the map to select the exact location "
+        "where the environmental issue occurred."
+    )
+
+    # Display interactive map
+
+    map_result = st_folium(
+        location_map,
+        width=None,
+        height=450,
+        key="report_location_picker"
+    )
+
+    # Update coordinates when user clicks the map
+
+    if map_result and map_result.get("last_clicked"):
+
+        clicked_lat = map_result["last_clicked"]["lat"]
+        clicked_lon = map_result["last_clicked"]["lng"]
+
+        st.session_state["latitude_input"] = clicked_lat
+        st.session_state["longitude_input"] = clicked_lon
+
+    # Display selected coordinates
+
+    st.success(
+        f"Selected Location: "
+        f"{st.session_state['latitude_input']:.6f}, "
+        f"{st.session_state['longitude_input']:.6f}"
+    )
+
+    # ------------------------------------------
+    # REPORT SUBMISSION FORM
+    # ------------------------------------------
 
     with st.form(
         "report_form",
@@ -616,16 +684,16 @@ elif page == "Submit Report":
 
             latitude = st.number_input(
                 "Latitude",
-                value=17.3850,
-                format="%.6f"
+                format="%.6f",
+                key="latitude_input"
             )
 
         with col2:
 
             longitude = st.number_input(
                 "Longitude",
-                value=78.4867,
-                format="%.6f"
+                format="%.6f",
+                key="longitude_input"
             )
 
             photo = st.file_uploader(
@@ -635,12 +703,15 @@ elif page == "Submit Report":
 
         description = st.text_area(
             "Describe the environmental issue",
-            placeholder="Describe what you observed, the location and any relevant details..."
+            placeholder=(
+                "Describe what you observed, the location "
+                "and any relevant details..."
+            )
         )
 
         st.caption(
-            "Please provide accurate coordinates. "
-            "Uploaded photographs are used as supporting evidence."
+            "Select a location on the map above. "
+            "You can also adjust the coordinates manually."
         )
 
         submit = st.form_submit_button(
@@ -675,7 +746,8 @@ elif page == "Submit Report":
                 )
 
                 st.success(
-                    f"Environmental Report #{result['report_id']} submitted successfully!"
+                    f"Environmental Report "
+                    f"#{result['report_id']} submitted successfully!"
                 )
 
                 if result["duplicate_of"]:
@@ -690,7 +762,6 @@ elif page == "Submit Report":
                 )
 
                 st.rerun()
-
 
 # =====================================================
 # INTELLIGENCE MAP
@@ -737,7 +808,9 @@ elif page == "Intelligence Map":
         if valid_df.empty:
 
             st.warning("No valid geographic coordinates are available.")
+
         else:
+
             m = folium.Map(
                 location=[
                     float(valid_df["latitude"].mean()),
@@ -751,7 +824,7 @@ elif page == "Intelligence Map":
 
             if "Environmental Reports" in layers:
 
-                for _, report in analysed.iterrows():
+                for _, report in analysed.sort_values("id", ascending=True).iterrows():
 
                     if pd.isna(report["latitude"]) or pd.isna(report["longitude"]):
                         continue
@@ -774,7 +847,7 @@ elif page == "Intelligence Map":
                             float(report["latitude"]),
                             float(report["longitude"])
                         ],
-                        radius=8,
+                        radius=10,
                         color=colour,
                         fill=True,
                         fill_color=colour,
@@ -814,14 +887,20 @@ elif page == "Intelligence Map":
                             )
                         ).add_to(m)
 
-            # SILENT ZONES
+            # SILENT ZONE DETECTION
 
             if "Silent Zones" in layers:
+
+                st.markdown("### Silent Zone Detection")
+
+                # Define map boundaries with a small margin
 
                 min_lat = float(valid_df["latitude"].min() - 0.04)
                 max_lat = float(valid_df["latitude"].max() + 0.04)
                 min_lon = float(valid_df["longitude"].min() - 0.04)
                 max_lon = float(valid_df["longitude"].max() + 0.04)
+
+                # Detect areas with zero or one report
 
                 gaps = intelligence.detect_silent_zones(
                     reports,
@@ -830,31 +909,97 @@ elif page == "Intelligence Map":
                         max_lat,
                         min_lon,
                         max_lon
-                    )
+                    ),
+                    grid_size=0.02
                 )
 
-                for _, cell in gaps.iterrows():
+                # Display summary
 
-                    folium.Rectangle(
-                        bounds=[
-                            [cell["south"], cell["west"]],
-                            [cell["north"], cell["east"]]
-                        ],
-                        color="#D9B34A",
-                        fill=True,
-                        fill_color="#D9B34A",
-                        fill_opacity=0.12,
-                        tooltip=(
-                            f"Monitoring gap: "
-                            f"{cell['report_count']} reports"
-                        )
-                    ).add_to(m)
+                if gaps.empty:
+
+                    st.success(
+                        "No potential monitoring gaps were identified."
+                    )
+
+                else:
+
+                    gap_count = len(gaps)
+
+                    zero_report_cells = int(
+                        (gaps["report_count"] == 0).sum()
+                    )
+
+                    low_report_cells = int(
+                        (gaps["report_count"] == 1).sum()
+                    )
+
+                    st.info(
+                        f"Potential monitoring gaps identified: {gap_count}"
+                    )
+
+                    col1, col2, col3 = st.columns(3)
+
+                    col1.metric(
+                        "Total Gap Cells",
+                        gap_count
+                    )
+
+                    col2.metric(
+                        "Zero Report Areas",
+                        zero_report_cells
+                    )
+
+                    col3.metric(
+                        "Low Report Areas",
+                        low_report_cells
+                    )
+
+                    # Draw monitoring gap rectangles
+
+                    for _, cell in gaps.iterrows():
+
+                        report_count = int(cell["report_count"])
+
+                        if report_count == 0:
+
+                            zone_color = "#D9B34A"
+                            zone_label = "No reports"
+
+                        else:
+
+                            zone_color = "#E89B42"
+                            zone_label = "Low reporting activity"
+
+                        folium.Rectangle(
+                            bounds=[
+                                [cell["south"], cell["west"]],
+                                [cell["north"], cell["east"]]
+                            ],
+                            color=zone_color,
+                            weight=1,
+                            fill=True,
+                            fill_color=zone_color,
+                            fill_opacity=0.20,
+                            tooltip=(
+                                f"{zone_label} | "
+                                f"Reports: {report_count}"
+                            )
+                        ).add_to(m)
+
+                st.caption(
+                    "Yellow/orange grid cells represent areas with "
+                    "zero or one environmental report."
+                )
+
+            # DISPLAY MAP
 
             st_folium(
                 m,
-                use_container_width=True,
+                width=None,
                 height=580
             )
+
+            # MAP LEGEND
 
             st.markdown("### Map Legend")
 
@@ -865,10 +1010,15 @@ elif page == "Intelligence Map":
             l3.markdown("🟠 High severity")
             l4.markdown("🔴 Critical severity")
 
+            st.markdown(
+                "🟨 **Silent Zones:** Areas with zero or one report"
+            )
+
             st.warning(
                 "Important: Areas with zero or limited reports "
-                "indicate potential monitoring gaps. They are not "
-                "proof of environmental cleanliness or pollution."
+                "indicate potential environmental monitoring gaps. "
+                "They are not proof of environmental cleanliness "
+                "or pollution."
             )
 
 
